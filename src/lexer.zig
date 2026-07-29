@@ -83,6 +83,18 @@ fn appendCodepointUtf8(out: *std.ArrayList(u8), allocator: Allocator, cp: u21) L
     try out.appendSlice(allocator, buf[0..len]);
 }
 
+/// A saved lexing position -- `pos`/`line`/`column` always move together,
+/// so this bundles them as one value instead of letting a caller save/
+/// restore them as three separate fields (which can't enforce that they
+/// stay in sync). `source`/`allocator` are excluded on purpose: both are
+/// immutable for the `Lexer`'s whole lifetime, saving them would be dead
+/// weight.
+pub const Checkpoint = struct {
+    pos: usize,
+    line: u32,
+    column: u32,
+};
+
 pub const Lexer = struct {
     source: []const u8,
     pos: usize,
@@ -99,6 +111,22 @@ pub const Lexer = struct {
             while (pos < source.len and !isLineTerminatorByte(source[pos])) : (pos += 1) {}
         }
         return .{ .source = source, .pos = pos, .line = 1, .column = 1, .allocator = allocator };
+    }
+
+    /// Saves the current lexing position for a later `restore` -- e.g. a
+    /// caller that needs to peek ahead (lookahead disambiguation) without
+    /// consuming tokens for real.
+    pub fn checkpoint(self: *const Lexer) Checkpoint {
+        return .{ .pos = self.pos, .line = self.line, .column = self.column };
+    }
+
+    /// Rewinds to a previously saved `Checkpoint`. `nextToken`/
+    /// `continueTemplate` called after this reproduce exactly what they
+    /// would have returned right after `checkpoint()` was taken.
+    pub fn restore(self: *Lexer, cp: Checkpoint) void {
+        self.pos = cp.pos;
+        self.line = cp.line;
+        self.column = cp.column;
     }
 
     fn peekByteAt(self: *Lexer, offset: usize) ?u8 {

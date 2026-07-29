@@ -22,6 +22,7 @@ pub fn build(b: *std.Build) void {
         "tests/regex_test.zig",
         "tests/identifier_test.zig",
         "tests/asi_test.zig",
+        "tests/checkpoint_test.zig",
     };
 
     inline for (test_files) |test_file| {
