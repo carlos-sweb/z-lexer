@@ -42,10 +42,34 @@ fn isWhiteSpaceCp(cp: u21) bool {
     };
 }
 
-/// ECMA-262 12.7.1 ID_Start: Unicode Lu/Ll/Lt/Lm/Lo/Nl, plus '$'/'_'.
+/// ECMA-262 12.7.1's Table 5, "Other_ID_Start": grandfathered characters
+/// Unicode's own ID_Start property excludes (they were valid identifier
+/// characters in an old Unicode version and got carved out here for
+/// backward compatibility) but the spec explicitly re-admits. Fixed,
+/// closed set -- confirmed against real Node (`eval("var " + char)`)
+/// before adding.
+fn isOtherIdStart(cp: u21) bool {
+    return switch (cp) {
+        0x1885, 0x1886, 0x2118, 0x212E, 0x309B, 0x309C => true,
+        else => false,
+    };
+}
+
+/// ECMA-262 12.7.1's Table 5, "Other_ID_Continue": same grandfathering
+/// as isOtherIdStart, for ID_Continue instead.
+fn isOtherIdContinue(cp: u21) bool {
+    return switch (cp) {
+        0x00B7, 0x0387, 0x1369...0x1371, 0x19DA => true,
+        else => false,
+    };
+}
+
+/// ECMA-262 12.7.1 ID_Start: Unicode Lu/Ll/Lt/Lm/Lo/Nl, plus '$'/'_',
+/// plus the Other_ID_Start grandfathered set.
 fn isIdStart(cp: u21) bool {
     if (cp == '$' or cp == '_') return true;
     if (cp < 0x80) return (cp >= 'a' and cp <= 'z') or (cp >= 'A' and cp <= 'Z');
+    if (isOtherIdStart(cp)) return true;
     inline for (.{ .Lu, .Ll, .Lt, .Lm, .Lo, .Nl }) |cat| {
         if (zregex.unicode.isInCategory(cp, cat)) return true;
     }
@@ -53,10 +77,12 @@ fn isIdStart(cp: u21) bool {
 }
 
 /// ECMA-262 12.7.1 ID_Continue: ID_Start plus Unicode Mn/Mc/Nd/Pc, plus
-/// ZWNJ (U+200C) / ZWJ (U+200D).
+/// ZWNJ (U+200C) / ZWJ (U+200D), plus the Other_ID_Continue
+/// grandfathered set.
 fn isIdContinue(cp: u21) bool {
     if (cp == 0x200C or cp == 0x200D) return true;
     if (isIdStart(cp)) return true;
+    if (isOtherIdContinue(cp)) return true;
     if (cp < 0x80) return cp >= '0' and cp <= '9';
     inline for (.{ .Mn, .Mc, .Nd, .Pc }) |cat| {
         if (zregex.unicode.isInCategory(cp, cat)) return true;
