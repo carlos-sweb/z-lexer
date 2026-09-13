@@ -178,11 +178,39 @@ pub const Lexer = struct {
         return self.source[p];
     }
 
+    /// Decodes a WTF-8-encoded lone UTF-16 surrogate (U+D800-U+DFFF) --
+    /// the 3-byte sequence z-string/z-json/z-regex/z-interpreter use to
+    /// represent an unpaired surrogate that plain UTF-8 can't express
+    /// (std.unicode.utf8Decode rejects that codepoint range even though
+    /// the bit layout is otherwise ordinary 3-byte UTF-8). Duplicated
+    /// locally per this ecosystem's small-standalone-library convention
+    /// (z-lexer has no zstring dependency) -- see
+    /// z-string-surrogate-charat.md. This engine's source text can
+    /// contain one via `eval()` of a dynamically-built string (e.g.
+    /// `eval("/" + String.fromCharCode(0xD800) + "/")`), so `decodeAt`
+    /// -- the lexer's one shared byte-decode primitive, reached from
+    /// regex-body/identifier/general scanning -- needs to recognize it
+    /// too, not just the `\u` string-escape path (`appendSurrogateWtf8`
+    /// above) that already did.
+    fn decodeSurrogateWtf8(bytes: []const u8) ?u21 {
+        if (bytes.len != 3) return null;
+        if (bytes[0] & 0xF0 != 0xE0) return null;
+        if (bytes[1] & 0xC0 != 0x80 or bytes[2] & 0xC0 != 0x80) return null;
+        const value: u21 = (@as(u21, bytes[0] & 0x0F) << 12) | (@as(u21, bytes[1] & 0x3F) << 6) | (bytes[2] & 0x3F);
+        if (value < 0xD800 or value > 0xDFFF) return null;
+        return value;
+    }
+
     fn decodeAt(self: *Lexer, pos: usize) ?struct { cp: u21, len: u3 } {
         if (pos >= self.source.len) return null;
         const len = std.unicode.utf8ByteSequenceLength(self.source[pos]) catch return null;
         if (pos + len > self.source.len) return null;
-        const cp = std.unicode.utf8Decode(self.source[pos .. pos + len]) catch return null;
+        const cp = std.unicode.utf8Decode(self.source[pos .. pos + len]) catch {
+            if (len == 3) {
+                if (decodeSurrogateWtf8(self.source[pos .. pos + 3])) |surrogate| return .{ .cp = surrogate, .len = 3 };
+            }
+            return null;
+        };
         return .{ .cp = cp, .len = len };
     }
 
@@ -714,8 +742,22 @@ pub const Lexer = struct {
             },
             else => {
                 // \', \", \\, and CharacterEscapeSequence's catch-all
-                // (any other char escapes to itself, e.g. \z -> z).
+                // (any other char escapes to itself, e.g. \z -> z) --
+                // except LineContinuation's two multi-byte
+                // LineTerminators, <LS>/<PS> (U+2028/U+2029): a
+                // LineTerminatorSequence after `\` produces the empty
+                // code unit sequence, same as \n/\r above, just not
+                // reachable through a single-byte switch prong (real
+                // spec, confirmed against Node: `"\<LS>"` is `""`, not
+                // a literal <LS> character -- test262 literals/string/
+                // line-continuation-{double,single}.js).
                 const d = self.decodeAt(self.pos) orelse return LexError.InvalidEscapeSequence;
+                if (isLineTerminatorCp(d.cp)) {
+                    self.pos += d.len;
+                    self.line += 1;
+                    self.column = 1;
+                    return;
+                }
                 try appendCodepointUtf8(out, self.allocator, d.cp);
                 self.pos += d.len;
                 self.column += 1;
@@ -847,11 +889,18 @@ pub const Lexer = struct {
         while (true) {
             if (self.pos >= self.source.len) return LexError.UnterminatedRegex;
             const c = self.source[self.pos];
-            if (isLineTerminatorByte(c)) return LexError.UnterminatedRegex;
+            // A RegularExpressionNonTerminator/BackslashSequence excludes
+            // EVERY LineTerminator, including the two multi-byte ones
+            // (<LS>/<PS>, U+2028/U+2029) -- checked at the codepoint
+            // level below (isLineTerminatorCp), not the old byte-only
+            // isLineTerminatorByte, which missed those (real spec,
+            // confirmed against Node: `eval("/<LS>/")` is a SyntaxError
+            // -- test262 literals/regexp/S7.8.5_A*.js).
             if (c == '\\') {
                 self.advanceBytes(1);
-                if (self.pos >= self.source.len or isLineTerminatorByte(self.source[self.pos])) return LexError.UnterminatedRegex;
+                if (self.pos >= self.source.len) return LexError.UnterminatedRegex;
                 const d = self.decodeAt(self.pos) orelse return LexError.UnterminatedRegex;
+                if (isLineTerminatorCp(d.cp)) return LexError.UnterminatedRegex;
                 self.pos += d.len;
                 self.column += 1;
                 continue;
@@ -871,6 +920,7 @@ pub const Lexer = struct {
                 break;
             }
             const d = self.decodeAt(self.pos) orelse return LexError.UnterminatedRegex;
+            if (isLineTerminatorCp(d.cp)) return LexError.UnterminatedRegex;
             self.pos += d.len;
             self.column += 1;
         }
