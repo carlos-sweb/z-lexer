@@ -109,6 +109,23 @@ fn appendCodepointUtf8(out: *std.ArrayList(u8), allocator: Allocator, cp: u21) L
     try out.appendSlice(allocator, buf[0..len]);
 }
 
+/// Appends a lone UTF-16 surrogate (0xD800-0xDFFF) as a 3-byte WTF-8
+/// sequence -- z-string's `encodeSurrogateWtf8`, duplicated here since
+/// this package has no dependency on z-string (matching the rest of
+/// this ~30-repo family's "small standalone libraries" convention).
+/// Only ever called from a STRING/template-literal `\u` escape
+/// (`consumeStringEscape`) -- an identifier `\u` escape (line ~367)
+/// stays strict and correctly rejects a surrogate value outright, as
+/// real JS does (a lone surrogate is never a valid identifier
+/// character). See z-string-surrogate-charat.md.
+fn appendSurrogateWtf8(out: *std.ArrayList(u8), allocator: Allocator, surrogate: u16) LexError!void {
+    var buf: [3]u8 = undefined;
+    buf[0] = 0xE0 | @as(u8, @intCast(surrogate >> 12));
+    buf[1] = 0x80 | @as(u8, @intCast((surrogate >> 6) & 0x3F));
+    buf[2] = 0x80 | @as(u8, @intCast(surrogate & 0x3F));
+    try out.appendSlice(allocator, &buf);
+}
+
 /// A saved lexing position -- `pos`/`line`/`column` always move together,
 /// so this bundles them as one value instead of letting a caller save/
 /// restore them as three separate fields (which can't enforce that they
@@ -658,6 +675,13 @@ pub const Lexer = struct {
                 self.advanceBytes(1);
                 const first = try self.scanUnicodeEscapeValue();
                 var cp: u21 = first;
+                // A lone surrogate (unpaired \u escape) is a real,
+                // legal JS string value -- WTF-8-encode it instead of
+                // substituting U+FFFD, confirmed against real Node:
+                // `"\uD800".length === 1` and `.charCodeAt(0) ===
+                // 0xD800`, not the replacement character
+                // (z-string-surrogate-charat.md).
+                var lone_surrogate: ?u16 = null;
                 if (first >= 0xD800 and first <= 0xDBFF and self.peekByteAt(0) == '\\' and self.peekByteAt(1) == 'u') {
                     const save = self.pos;
                     self.advanceBytes(2);
@@ -666,12 +690,16 @@ pub const Lexer = struct {
                         cp = 0x10000 + ((first - 0xD800) << 10) + (second - 0xDC00);
                     } else {
                         self.pos = save;
-                        cp = 0xFFFD;
+                        lone_surrogate = @intCast(first);
                     }
                 } else if ((first >= 0xD800 and first <= 0xDBFF) or (first >= 0xDC00 and first <= 0xDFFF)) {
-                    cp = 0xFFFD;
+                    lone_surrogate = @intCast(first);
                 }
-                try appendCodepointUtf8(out, self.allocator, cp);
+                if (lone_surrogate) |surrogate| {
+                    try appendSurrogateWtf8(out, self.allocator, surrogate);
+                } else {
+                    try appendCodepointUtf8(out, self.allocator, cp);
+                }
             },
             '\n' => {
                 self.pos += 1;
