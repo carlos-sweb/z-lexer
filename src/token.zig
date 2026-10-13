@@ -1,5 +1,6 @@
 const std = @import("std");
 
+/// ECMAScript token kinds, including punctuation, literals, and reserved words.
 pub const TokenType = enum {
     eof,
 
@@ -168,6 +169,7 @@ pub fn keywordFromLexeme(lexeme: []const u8) ?TokenType {
     return keyword_map.get(lexeme);
 }
 
+/// A scanned token with source location and optional decoded, owned storage.
 pub const Token = struct {
     type: TokenType,
     /// Slice into the original source for most tokens (zero-copy). Only
@@ -195,6 +197,8 @@ pub const Token = struct {
     /// one -- needed by the future parser's Automatic Semicolon Insertion.
     had_line_terminator_before: bool,
 
+    /// Releases decoded storage using the same allocator passed to `Lexer.init`.
+    /// Borrowed source slices do not need to be freed.
     pub fn deinit(self: *Token, allocator: std.mem.Allocator) void {
         if (self.owned_value) |v| allocator.free(v);
     }

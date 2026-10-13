@@ -9,8 +9,22 @@ pub fn build(b: *std.Build) void {
 
     const zlexer_module = b.addModule("zlexer", .{
         .root_source_file = b.path("src/zlexer.zig"),
+        .target = target,
+        .optimize = optimize,
     });
     zlexer_module.addImport("zregex", zregex_module);
+
+    const docs_library = b.addLibrary(.{
+        .name = "zlexer",
+        .root_module = zlexer_module,
+    });
+    const install_docs = b.addInstallDirectory(.{
+        .source_dir = docs_library.getEmittedDocs(),
+        .install_dir = .prefix,
+        .install_subdir = "docs",
+    });
+    const docs_step = b.step("docs", "Generate API documentation in zig-out/docs");
+    docs_step.dependOn(&install_docs.step);
 
     const test_step = b.step("test", "Run all tests");
 

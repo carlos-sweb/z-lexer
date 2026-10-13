@@ -1,3 +1,7 @@
+//! ECMAScript lexical analysis with explicit parser context for regex literals
+//! and template substitutions. Source slices remain borrowed; release each
+//! token's decoded storage with `Token.deinit` using the lexer's allocator.
+
 const token_mod = @import("token.zig");
 const lexer_mod = @import("lexer.zig");
 

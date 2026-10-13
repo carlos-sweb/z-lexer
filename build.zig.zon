@@ -1,7 +1,7 @@
 .{
     .name = .zlexer,
     .version = "0.1.0",
-    .minimum_zig_version = "0.16.0",
+    .minimum_zig_version = "0.17.0",
     .fingerprint = 0xb722a463f78e6530,
     .description = "ECMAScript tokenizer (ECMA-262 section 12) in Zig",
     .paths = .{
@@ -11,6 +11,9 @@
         "README.md",
     },
     .dependencies = .{
-        .zregex = .{ .path = "../z-regex" },
+        .zregex = .{
+            .url = "https://github.com/carlos-sweb/z-regex/archive/refs/tags/v0.9.1.tar.gz",
+            .hash = "zregex-0.9.1-c2ExG-nXtQC7-ZMaj_xLvyK4lGk4qSYJIQVlp-umRsBh",
+        },
     },
 }

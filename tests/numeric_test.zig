@@ -83,7 +83,8 @@ test "an identifier character immediately after a number is a syntax error" {
 
 test "huge hex literal saturates toward nearest f64 instead of erroring" {
     const allocator = testing.allocator;
-    var lex = Lexer.init(allocator, "0x" ++ "F" ** 40);
+    const hex_digits: [40]u8 = @splat('F');
+    var lex = Lexer.init(allocator, "0x" ++ hex_digits);
     var tok = try lex.nextToken(.div_allowed);
     defer tok.deinit(allocator);
     try testing.expectEqual(zlexer.TokenType.numeric_literal, tok.type);

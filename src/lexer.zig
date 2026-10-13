@@ -6,6 +6,7 @@ const token_mod = @import("token.zig");
 pub const Token = token_mod.Token;
 pub const TokenType = token_mod.TokenType;
 
+/// Lexical failures for malformed source or allocation failure.
 pub const LexError = error{
     UnterminatedString,
     UnterminatedTemplate,
@@ -138,6 +139,7 @@ pub const Checkpoint = struct {
     column: u32,
 };
 
+/// Scans borrowed ECMAScript source while tracking byte offsets and line/column.
 pub const Lexer = struct {
     source: []const u8,
     pos: usize,
@@ -145,6 +147,8 @@ pub const Lexer = struct {
     column: u32,
     allocator: Allocator,
 
+    /// Creates a lexer without allocating. Keep `source` alive while scanning
+    /// and while using tokens that borrow it. `allocator` owns decoded escapes.
     pub fn init(allocator: Allocator, source: []const u8) Lexer {
         var pos: usize = 0;
         // HashbangComment (12.5): "#!" as the very first two bytes consumes
@@ -311,6 +315,10 @@ pub const Lexer = struct {
         };
     }
 
+    /// Skips trivia and scans the next token, returning `.eof` at end of source.
+    /// `ctx` selects whether `/` begins a regex literal or denotes division.
+    /// Returns `LexError` for invalid source or allocation failure. Release the
+    /// returned token with `Token.deinit` using this lexer's allocator.
     pub fn nextToken(self: *Lexer, ctx: LexContext) LexError!Token {
         const had_lt = try self.skipWhitespaceAndComments();
         const start = self.pos;
@@ -872,6 +880,8 @@ pub const Lexer = struct {
     /// '}' sitting at the current position closes a template substitution
     /// rather than being an ordinary punctuator. Requires self.pos to be
     /// sitting exactly at that '}', not yet consumed.
+    /// Returns `LexError` for invalid template syntax or allocation failure.
+    /// Release the returned token with `Token.deinit` using this lexer's allocator.
     pub fn continueTemplate(self: *Lexer) LexError!Token {
         const line = self.line;
         const column = self.column;
