@@ -58,9 +58,11 @@ fn isOtherIdStart(cp: u21) bool {
 
 /// ECMA-262 12.7.1's Table 5, "Other_ID_Continue": same grandfathering
 /// as isOtherIdStart, for ID_Continue instead.
+/// Includes Unicode 15.1.0 additions U+30FB (KATAKANA MIDDLE DOT) and
+/// U+FF65 (HALFWIDTH KATAKANA MIDDLE DOT).
 fn isOtherIdContinue(cp: u21) bool {
     return switch (cp) {
-        0x00B7, 0x0387, 0x1369...0x1371, 0x19DA => true,
+        0x00B7, 0x0387, 0x1369...0x1371, 0x19DA, 0x30FB, 0xFF65 => true,
         else => false,
     };
 }

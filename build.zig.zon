@@ -1,6 +1,6 @@
 .{
     .name = .zlexer,
-    .version = "0.1.5",
+    .version = "0.1.6",
     .minimum_zig_version = "0.17.0",
     .fingerprint = 0xb722a463f78e6530,
     .description = "ECMAScript tokenizer (ECMA-262 section 12) in Zig",

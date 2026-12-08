@@ -111,3 +111,22 @@ test "hashbang comment at the very start of the source is skipped" {
     try testing.expectEqual(zlexer.TokenType.identifier, tok.type);
     try testing.expectEqualStrings("foo", tok.lexeme);
 }
+
+test "Unicode 15.1.0 Other_ID_Continue characters (U+30FB, U+FF65)" {
+    const allocator = testing.allocator;
+    const cases = [_]struct { src: []const u8, expected: []const u8 }{
+        .{ .src = "a\u{30FB}b", .expected = "a\u{30FB}b" },
+        .{ .src = "a\u{FF65}b", .expected = "a\u{FF65}b" },
+        .{ .src = "a\\u30FBb", .expected = "a\u{30FB}b" },
+        .{ .src = "a\\uFF65b", .expected = "a\u{FF65}b" },
+        .{ .src = "#a\u{30FB}\u{FF65}", .expected = "#a\u{30FB}\u{FF65}" },
+    };
+    for (cases) |c| {
+        var lex = Lexer.init(allocator, c.src);
+        var tok = try lex.nextToken(.div_allowed);
+        defer tok.deinit(allocator);
+        const expected_type: zlexer.TokenType = if (c.src[0] == '#') .private_identifier else .identifier;
+        try testing.expectEqual(expected_type, tok.type);
+        try testing.expectEqualStrings(c.expected, tok.owned_value orelse tok.lexeme);
+    }
+}
