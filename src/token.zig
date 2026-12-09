@@ -116,6 +116,7 @@ pub const TokenType = enum {
     punct_arrow, // =>
     punct_slash,
     punct_slash_assign,
+    punct_at, // @ (Stage 3 decorators)
 };
 
 const keyword_map = std.StaticStringMap(TokenType).initComptime(.{

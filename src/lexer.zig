@@ -1194,6 +1194,10 @@ pub const Lexer = struct {
                 self.advanceBytes(1);
                 break :blk .punct_caret;
             },
+            '@' => blk: {
+                self.advanceBytes(1);
+                break :blk .punct_at;
+            },
             else => return LexError.UnexpectedCharacter,
         };
         return self.makeToken(ty, start, had_lt, line, column);

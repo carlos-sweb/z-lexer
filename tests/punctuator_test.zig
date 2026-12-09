@@ -80,3 +80,15 @@ test "all bracket/brace/paren punctuators" {
     const allocator = testing.allocator;
     try expectTokens(allocator, "{}()[]", &.{ .punct_lbrace, .punct_rbrace, .punct_lparen, .punct_rparen, .punct_lbracket, .punct_rbracket });
 }
+
+test "decorator @ punctuator" {
+    const allocator = testing.allocator;
+    try expectTokens(allocator, "@dec @(x) @a.b()", &.{
+        .punct_at,     .identifier,
+        .punct_at,     .punct_lparen,
+        .identifier,   .punct_rparen,
+        .punct_at,     .identifier,
+        .punct_dot,    .identifier,
+        .punct_lparen, .punct_rparen,
+    });
+}
